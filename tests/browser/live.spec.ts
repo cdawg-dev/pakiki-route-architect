@@ -16,7 +16,7 @@ test('live Central Otago bicycle route, elevation and map', async ({ page }, inf
   console.log('Live day:', await page.locator('.metrics-cell').innerText(), await page.locator('.day-output').innerText());
   await expect(page.locator('.day-output')).toContainText('m ascent');
   await page.setViewportSize({ width: 1440, height: 950 });
-  await expect(page.locator('.map-frame .leaflet-overlay-pane path.leaflet-interactive').first()).toBeAttached();
+  await expect(page.locator('.map-frame .route-line')).toBeAttached();
   await expect(page.locator('.leaflet-tile-loaded').first()).toBeVisible({ timeout: 18000 });
   await page.screenshot({ path: info.outputPath('live-planner.png'), fullPage: true });
 });
