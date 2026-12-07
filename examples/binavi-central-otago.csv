@@ -1,0 +1,4 @@
+name,lat,lon,category,notes,radius_km
+Demo tap near Clyde,-45.1882,169.3175,water,Synthetic stop at the start of the example day,
+"Demo hut, Alexandra",-45.2495,169.3803,hut,Synthetic stop at the end of the example day,
+Demo distant shop,-44.2,169.38,resupply,Outside the default search radius,

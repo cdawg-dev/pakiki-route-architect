@@ -5,6 +5,7 @@ import { distance, duration, mapsLink, stopsOf } from '../lib/trips';
 import { itineraryToGpx, download, fileStem } from '../lib/exporters';
 import { useItineraryStore as store } from '../store/useItineraryStore';
 import type { PinTarget } from './MapDashboard';
+import { BiNaviDialog } from './BiNaviDialog';
 
 function Cell({ label, value, placeholder, commit }: {
   label: string; value: string; placeholder?: string; commit: (v: string) => void;
@@ -75,6 +76,7 @@ function RetryProfile({ day }: { day: Day }) {
 
 export function RouteGrid({ trip, onPasteRows, pin }: { trip: Trip; onPasteRows: (s: string) => void; pin: (p: PinTarget) => void }) {
   const state = store();
+  const [exportDay, setExportDay] = useState<string | null>(null);
   const selected = trip.days.find(d => d.id === trip.selectedId)!;
   const index = trip.days.indexOf(selected), number = index + 1;
   const job = state.jobs[selected.id], link = mapsLink(selected);
@@ -132,8 +134,11 @@ export function RouteGrid({ trip, onPasteRows, pin }: { trip: Trip; onPasteRows:
         <span>{selected.route.elevation ? Math.round(selected.route.elevation.gainM) + ' m ascent · ' + Math.round(selected.route.elevation.lossM) + ' m descent' : 'Elevation unavailable'}</span>
         {!selected.route.elevation && <RetryProfile day={selected} />}
         <button onClick={() => download(itineraryToGpx([selected], trip.title + ' · Day ' + number), fileStem(trip.title) + '-day-' + number + '.gpx', 'application/gpx+xml')}>Day GPX</button>
+        <button onClick={() => setExportDay(selected.id)}>Export to BiNavi</button>
         <a href={link} target="_blank" rel="noreferrer" title="Google Maps recalculates directions">Open in Google Maps</a>
       </div>}
     </div>
+    {selected.route && exportDay === selected.id && <BiNaviDialog day={selected} route={selected.route} number={number}
+      filename={fileStem(trip.title) + '-day-' + number + '.cnx'} close={() => setExportDay(null)} />}
   </section>;
 }

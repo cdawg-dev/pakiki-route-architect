@@ -13,7 +13,7 @@ export function download(content: string, filename: string, type: string) {
 }
 
 export const fileStem = (title: string) => title.replace(/[^\p{L}\p{N}-]+/gu, '-').slice(0, 80).replace(/^-|-$/g, '') || 'pakiki-trip';
-const escapeXml = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '')
+export const escapeXml = (s: string) => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 export function itineraryToGpx(days: Day[], name: string) {
   if (!days.length || days.some(d => !d.route)) throw new Error('Every exported day needs a completed route.');

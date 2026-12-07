@@ -107,6 +107,41 @@ test('mobile place confirmation, map pin, keyboard commit/cancel, library resume
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
+test('saved day downloads a native CNX with export-only stops and no provider requests', async ({ page, context }) => {
+  await providers(context);
+  await page.goto('/');
+  await expect(page.getByRole('button', {name:'Export to BiNavi'})).toHaveCount(0);
+  await page.getByRole('button', {name:'Load example trip'}).click();
+  await expect(page.locator('.hero')).toContainText('2 days · 2 routed');
+  await page.reload();
+  await expect(page.locator('.hero')).toContainText('2 days · 2 routed');
+  const requests: string[] = [];
+  page.on('request', r => { if (['fetch','xhr'].includes(r.resourceType())) requests.push(r.url()); });
+  await page.getByRole('button', {name:'Export to BiNavi'}).click();
+  const dialog = page.getByRole('dialog'), csv = dialog.getByLabel('Preset CSV');
+  await expect(dialog).toContainText('0 course points');
+  await csv.setInputFiles({name:'stops.csv', mimeType:'text/csv', buffer:Buffer.from('name,lat,lon\nHut,,169')});
+  await expect(dialog.getByRole('alert')).toContainText('row 2: lat');
+  await expect(dialog.getByRole('button', {name:'Download CNX'})).toBeDisabled();
+  await csv.setInputFiles({name:'stops.csv', mimeType:'text/csv',
+    buffer:Buffer.from('name,lat,lon,category\n"Wai & Māra",-45.21885,169.3489,water')});
+  await expect(dialog).toContainText('1 course points');
+  await expect(dialog).toContainText('km from start');
+  await dialog.getByLabel('Use generic waypoints for all stops').check();
+  const pending = page.waitForEvent('download');
+  await dialog.getByRole('button', {name:'Download CNX'}).click();
+  const file = await pending;
+  const xml = await readFile((await file.path())!, 'utf8');
+  const id = xml.match(/<Id>(\d{7})<\/Id>/)?.[1];
+  expect(id).toBeDefined();
+  expect(file.suggestedFilename()).toBe(id + '_Central-Otago-overnighter-day-1.cnx');
+  expect(xml).toContain('<Type>0</Type><Descr>Wai &amp; Māra</Descr>');
+  expect(xml).toContain('<TracksCount>2</TracksCount>');
+  expect(xml).toContain('<PointCount>1</PointCount>\n<Points>');
+  expect(xml).not.toContain('Alexandra');
+  expect(requests).toEqual([]);
+});
+
 test('WordPress embed opens and supports a browser download', async ({ page, context }) => {
   await providers(context);
   const embed = (await readFile('wordpress/embed.html', 'utf8')).replaceAll('https://planner.pakiki.net/', 'http://127.0.0.1:4175/');
