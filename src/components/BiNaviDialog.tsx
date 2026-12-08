@@ -4,6 +4,7 @@ import { download } from '../lib/exporters';
 import { prepareTrack, writeCnx } from '../lib/binavi/cnx';
 import { matchDayWaypoints, matchStops, type Preset } from '../lib/binavi/course';
 import { readPresets } from '../lib/binavi/presets';
+import { writeTcx } from '../lib/binavi/tcx';
 import { Dialog } from './Dialog';
 
 function attempt<T>(fn: () => T) {
@@ -74,5 +75,13 @@ export function BiNaviDialog({ day, route, number, filename, close }: {
     <button className="primary" disabled={!track.value || !preview.value || !!fileError || reading || writing}
       onClick={() => void save()}>{writing ? 'Preparing CNX...' : 'Download CNX'}</button>
     <small>To keep these points, copy the CNX to iGPSPORT/Courses on the device via USB. Day GPX does not contain these course points, and iGPSPORT app sync is not verified to preserve them.</small>
+    <button disabled={!track.value || !preview.value?.length || !!fileError || reading || writing} onClick={() => {
+      if (!track.value || !preview.value?.length) return;
+      try {
+        download(writeTcx(track.value, preview.value, route.seconds),
+          filename.replace(/\.cnx$/, '-sync-test.tcx'), 'application/xml;charset=utf-8');
+      } catch (e) { setWriteError(e instanceof Error ? e.message : 'Could not generate the TCX test file.'); }
+    }}>Download TCX sync test</button>
+    <small>Experimental: this writes the listed stops as TCX course points. Check after app sync that they appear on the BiNavi before relying on this file. The TCX format limits point names to 10 characters.</small>
   </div></Dialog>;
 }

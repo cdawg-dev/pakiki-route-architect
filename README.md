@@ -60,6 +60,8 @@ The export follows the supplied standard BiNavi XML layout: `Route` with `Encode
 
 To carry the points across, use the CNX USB procedure below. The BiNavi manual documents GPX and TCX app import, not native CNX import. Pakiki's **Day GPX** is a track-only export and does not sync these points.
 
+**Download TCX sync test** in the BiNavi dialog exports the same route and previewed stops as TCX `CoursePoint` records for testing app sync without USB. The file contains the points, but iGPSPORT's app-to-device handling is unverified. After sync, start navigation and check for both labels before relying on it. TCX shortens labels to 10 characters; the full names are included in the file's notes.
+
 1. Plan a short familiar ride. Put one clearly named stop on a straight section well before the next turn, and a second farther along. Record the preview distances. Create an equivalent course with the same two points in the iGPSPORT app as a control.
 2. Connect the BiNavi by USB in file-transfer mode. Keep the original course. Copy the exported XML **.cnx** into **iGPSPORT/Courses/** using its generated filename, safely eject, select the course and start navigation. If the device already has a course with the same filename, back it up before replacing it.
 3. Approaching the first stop, check the label and whether **Distance to Next** counts down to the stop or the later turn. Watch **Time to Next** as your speed changes. Pass the first stop and check whether both fields advance to the second.

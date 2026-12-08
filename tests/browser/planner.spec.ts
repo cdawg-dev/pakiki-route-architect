@@ -148,6 +148,14 @@ test('copied street address retries cleanly and a full Google Maps waypoint link
   await expect(dialog).toContainText('2 course points');
   await expect(dialog).toContainText('Sample tap (itinerary)');
   await expect(dialog).toContainText('Waypoint 2 (itinerary)');
+  const tcxDownload = page.waitForEvent('download');
+  await dialog.getByRole('button', {name:'Download TCX sync test'}).click();
+  const tcx = await tcxDownload;
+  expect(tcx.suggestedFilename()).toMatch(/-sync-test\.tcx$/);
+  const tcxXml = await readFile((await tcx.path())!, 'utf8');
+  expect(tcxXml.match(/<CoursePoint>/g)).toHaveLength(2);
+  expect(tcxXml).toContain('<CoursePoint><Name>Sample tap</Name>');
+  expect(tcxXml).toContain('<CoursePoint><Name>Waypoint 2</Name>');
   const download = page.waitForEvent('download');
   await dialog.getByRole('button', {name:'Download CNX'}).click();
   const xml = await readFile((await (await download).path())!, 'utf8');
