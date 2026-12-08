@@ -36,6 +36,7 @@ describe('stop resolution and Valhalla', () => {
     vi.stubGlobal('fetch', fetcher);
     const r = await routeLeg({ ...day, waypoints: [middle] });
     expect(r.geometry).toEqual([day.origin.coord, middle.coord, day.destination.coord]);
+    expect(r.waypointIndices).toEqual([1]);
     expect(r.elevation!.gainM).toBeGreaterThan(0);
     const samples = r.elevation!.samples;
     expect(samples[samples.length - 1][0]).toBe(12450);
@@ -69,7 +70,7 @@ describe('stop resolution and Valhalla', () => {
       }));
     vi.stubGlobal('fetch', fetcher);
     const route = await routeLeg(longDay);
-    expect(route).toMatchObject({ mode:'bicycle', distanceM:233000, seconds:27000,
+    expect(route).toMatchObject({ mode:'bicycle', distanceM:233000, seconds:27000, waypointIndices:[2],
       geometry:[[0,0],[0,0.5],[0,1],[0,1.5],[0,2]] });
     expect(route.elevation?.samples.slice(-1)[0]).toEqual([233000,100]);
     const [full, left, right, elevation] = fetcher.mock.calls.map(([,opts]) => JSON.parse(opts.body));

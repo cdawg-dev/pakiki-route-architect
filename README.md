@@ -38,7 +38,7 @@ The versioned library index and inputs use local storage. Track geometry and ele
 
 ## BiNavi day courses
 
-Select a completed day and choose **Export to BiNavi** beside **Day GPX**. Choose a UTF-8 preset CSV, review the preview and download the CNX. The CSV is reusable across days and trips; it stays on your computer and is not added to a shared itinerary. Example with synthetic coordinates:
+Select a completed day and choose **Export to BiNavi** beside **Day GPX**. The waypoints in that day's **Waypoints** field are included automatically as native course points, even on previously saved tracks. A waypoint entered as bare coordinates gets a label such as **Waypoint 1**. Review the preview and download the CNX. A UTF-8 preset CSV is optional and only adds extra points; its radius does not filter out itinerary waypoints. The CSV is reusable across days and trips; it stays on your computer and is not added to a shared itinerary. Example with synthetic coordinates:
 
 ~~~csv
 name,lat,lon,category,notes,radius_km
@@ -58,7 +58,7 @@ The export follows the supplied standard BiNavi XML layout: `Route` with `Encode
 
 ### First on-device test
 
-For wireless sync of the track only, use **Day GPX** and move the file to your phone. Import it as a route in the iGPSPORT app, then send it to the paired BiNavi. The BiNavi manual documents GPX and TCX app import, not native CNX import. Pakiki's **Day GPX** does not include your CNX course points. To test those, use the CNX USB procedure below.
+To carry the points across, use the CNX USB procedure below. The BiNavi manual documents GPX and TCX app import, not native CNX import. Pakiki's **Day GPX** is a track-only export and does not sync these points.
 
 1. Plan a short familiar ride. Put one clearly named stop on a straight section well before the next turn, and a second farther along. Record the preview distances. Create an equivalent course with the same two points in the iGPSPORT app as a control.
 2. Connect the BiNavi by USB in file-transfer mode. Keep the original course. Copy the exported XML **.cnx** into **iGPSPORT/Courses/** using its generated filename, safely eject, select the course and start navigation. If the device already has a course with the same filename, back it up before replacing it.

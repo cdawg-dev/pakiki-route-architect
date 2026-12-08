@@ -141,6 +141,19 @@ test('copied street address retries cleanly and a full Google Maps waypoint link
   expect((await route).postDataJSON().locations[1]).toMatchObject({ lat:-44.6, lon:169.14 });
   await expect(page.getByRole('button', {name:'Export to BiNavi'})).toBeVisible();
   expect(searches).toHaveLength(2);
+  await via.fill('Sample tap; -44.8, 169.25');
+  await via.press('Enter');
+  await page.getByRole('button', {name:'Export to BiNavi'}).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('2 course points');
+  await expect(dialog).toContainText('Sample tap (itinerary)');
+  await expect(dialog).toContainText('Waypoint 2 (itinerary)');
+  const download = page.waitForEvent('download');
+  await dialog.getByRole('button', {name:'Download CNX'}).click();
+  const xml = await readFile((await (await download).path())!, 'utf8');
+  expect(xml).toContain('<PointCount>2</PointCount>');
+  expect(xml).toContain('<Descr>Sample tap</Descr>');
+  expect(xml).toContain('<Descr>Waypoint 2</Descr>');
 });
 
 test('a long day routes and exports as one track after adding a real intermediate stop', async ({ page, context }) => {

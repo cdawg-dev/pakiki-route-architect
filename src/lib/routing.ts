@@ -127,23 +127,26 @@ export async function loadElevation(geometry: Coordinates[], distanceM: number) 
   return makeElevation(data.height, shape.length, distanceM);
 }
 
-type RoutedSection = Pick<RouteResult, 'geometry' | 'distanceM' | 'seconds'>;
+type RoutedSection = Pick<RouteResult, 'geometry' | 'distanceM' | 'seconds' | 'waypointIndices'>;
 const samePoint = (a: Coordinates, b: Coordinates) => a[0] === b[0] && a[1] === b[1];
 
-function readSection(response: Reply): RoutedSection {
+function readSection(response: Reply, legCount: number): RoutedSection {
   const trip = response.trip;
   if (!trip?.legs?.length || !Number.isFinite(trip.summary?.length) || trip.summary.length < 0 ||
       !Number.isFinite(trip.summary.time) || trip.summary.time < 0) throw new Error('Invalid route response.');
   const geometry: Coordinates[] = [];
+  const ends: number[] = [];
   for (const leg of trip.legs) {
     if (typeof leg.shape !== 'string' || !leg.shape.length) throw new Error('Route service omitted a track section.');
     for (const p of decodePolyline(leg.shape)) {
       const prev = geometry[geometry.length - 1];
       if (!prev || !samePoint(p, prev)) geometry.push(p);
     }
+    ends.push(geometry.length - 1);
   }
   if (geometry.length < 2) throw new Error('Choose two distinct stops on the route network.');
-  return { geometry, distanceM: trip.summary.length * 1000, seconds: trip.summary.time };
+  return { geometry, distanceM: trip.summary.length * 1000, seconds: trip.summary.time,
+    waypointIndices: ends.length === legCount ? ends.slice(0, -1) : undefined };
 }
 
 export async function routeLeg(day: Day): Promise<RouteResult> {
@@ -161,7 +164,7 @@ export async function routeLeg(day: Day): Promise<RouteResult> {
         locations: locations.slice(from, to + 1), costing, units: 'kilometers',
         shape_format: 'polyline6', directions_type: 'none',
         ...(costing === 'bicycle' ? { costing_options: { bicycle: { bicycle_type: 'Cross' } } } : {}),
-      }));
+      }), to - from);
     } catch (error) {
       if (!(error instanceof RouteDistanceLimit)) throw error;
       if (to - from < 2) {
@@ -177,8 +180,11 @@ export async function routeLeg(day: Day): Promise<RouteResult> {
       if (!samePoint(left.geometry[left.geometry.length - 1], right.geometry[0]))
         throw new Error('Route sections do not meet at ' + stopLabel(middle) +
           '. Move that waypoint onto the road or trail both sections should use.');
+      const join = left.geometry.length - 1;
       return { geometry: [...left.geometry, ...right.geometry.slice(1)],
-        distanceM: left.distanceM + right.distanceM, seconds: left.seconds + right.seconds };
+        distanceM: left.distanceM + right.distanceM, seconds: left.seconds + right.seconds,
+        waypointIndices: left.waypointIndices && right.waypointIndices &&
+          [...left.waypointIndices, join, ...right.waypointIndices.map(i => i + join)] };
     }
   }
 

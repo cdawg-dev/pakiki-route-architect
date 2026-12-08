@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import type { Day, RouteResult } from '../types/itinerary';
 import { download } from '../lib/exporters';
 import { prepareTrack, writeCnx } from '../lib/binavi/cnx';
-import { matchStops, type Preset } from '../lib/binavi/course';
+import { matchDayWaypoints, matchStops, type Preset } from '../lib/binavi/course';
 import { readPresets } from '../lib/binavi/presets';
 import { Dialog } from './Dialog';
 
@@ -23,8 +23,9 @@ export function BiNaviDialog({ day, route, number, filename, close }: {
   const preview = useMemo(() => attempt(() => {
     if (!track.value) return [];
     const stops = overnight && day.destination.coord ? [...presets, { name: day.overnight, coord: day.destination.coord }] : presets;
-    return matchStops(track.value.course, stops, radius.trim() ? Number(radius) : NaN);
-  }), [track, presets, radius, overnight, day]);
+    const planned = matchDayWaypoints(track.value.course, route, day.waypoints);
+    return matchStops(track.value.course, stops, radius.trim() ? Number(radius) : NaN, planned);
+  }), [track, route, presets, radius, overnight, day]);
 
   async function load(file?: File) {
     const request = ++generation.current;
@@ -48,10 +49,10 @@ export function BiNaviDialog({ day, route, number, filename, close }: {
     finally { setWriting(false); }
   }
   return <Dialog title={'Export to BiNavi: Day ' + number} close={close}><div className="stack">
-    <p>Use the actual stop coordinates. Course points mark the nearest position on your saved track; they do not reroute the day.</p>
-    <label>Preset CSV (optional)<input type="file" accept=".csv,text/csv" onChange={e => void load(e.target.files?.[0])} /></label>
+    <p>Your itinerary waypoints are included automatically. Add a CSV only if you want extra stops. Exporting does not change the route.</p>
+    <label>Preset CSV for extra stops (optional)<input type="file" accept=".csv,text/csv" onChange={e => void load(e.target.files?.[0])} /></label>
     <small>Required: name, lat, lon. Optional: category, notes, radius_km. Quote fields containing commas.</small>
-    <label>Search radius (km)<input type="number" min="0" step="any" value={radius} onChange={e => setRadius(e.target.value)} /></label>
+    <label>Extra stop search radius (km)<input type="number" min="0" step="any" value={radius} onChange={e => setRadius(e.target.value)} /></label>
     <label><input type="checkbox" checked={genericWaypoints} onChange={e => setGenericWaypoints(e.target.checked)} />
       Use generic waypoints for all stops</label>
     <small>Matches the waypoint type found in the standard BiNavi reference courses. Leave off to use supply points for water, food and resupply.</small>
@@ -65,14 +66,13 @@ export function BiNaviDialog({ day, route, number, filename, close }: {
     {track.value?.course.retraced && <p className="warning">Retraced track: coordinate-only points cannot distinguish visits to the same place.</p>}
     {!fileError && !reading && preview.value && <section aria-label="Course point preview">
       <h3>{preview.value.length} course points</h3>
-      <p>{presets.length} CSV stops loaded. Only unique matches within the radius are included.
-        Off-track distance is straight-line, not a riding detour.</p>
+      <p>Includes {day.waypoints.length} from your itinerary. {presets.length} CSV stops loaded; only unique extra stops within the radius are included. Off-track distance is straight-line, not a riding detour.</p>
       {!preview.value.length && <p>You can download the track without stops.</p>}
-      <ol>{preview.value.map((m,i) => <li key={i}><strong>{m.stop.name}</strong> · {(m.along/1000).toFixed(2)} km from start · {Math.round(m.off)} m off-track
+      <ol>{preview.value.map((m,i) => <li key={i}><strong>{m.stop.name}</strong>{m.planned && ' (itinerary)'} · {(m.along/1000).toFixed(2)} km from start · {Math.round(m.off)} m off-track
         {m.stop.notes && <p>{m.stop.notes}</p>}{m.warnings.map(w => <p key={w} className="warning">{w}</p>)}</li>)}</ol>
     </section>}
     <button className="primary" disabled={!track.value || !preview.value || !!fileError || reading || writing}
       onClick={() => void save()}>{writing ? 'Preparing CNX...' : 'Download CNX'}</button>
-    <small>Copy the CNX to iGPSPORT/Courses on the device via USB. To sync the track through the iGPSPORT app instead, close this dialog and use Day GPX. Day GPX does not include these course points.</small>
+    <small>To keep these points, copy the CNX to iGPSPORT/Courses on the device via USB. Day GPX does not contain these course points, and iGPSPORT app sync is not verified to preserve them.</small>
   </div></Dialog>;
 }

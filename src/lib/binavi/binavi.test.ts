@@ -1,5 +1,5 @@
 import { decodeTracks, encodeTracks, prepareTrack, writeCnx, type Vertex } from './cnx';
-import { buildCourse, matchStops } from './course';
+import { buildCourse, matchDayWaypoints, matchStops } from './course';
 import { readPresets } from './presets';
 import type { Coordinates } from '../../types/itinerary';
 
@@ -9,6 +9,28 @@ const catalogue = 'name,lat,lon,category,notes,radius_km\nHut,-44.965,168.999,hu
   'Water & <food>,-44.9896,169.001,water,,\nShop,-44.98,169.080,resupply,,10';
 
 describe('BiNavi day export', () => {
+  it('includes both planned waypoints on an existing saved track without a CSV or search radius', async () => {
+    const track = prepareTrack({geometry, distanceM:5000, elevation:null});
+    const waypoints = [{name:'-44.99, 169.001', coord:[-44.99,169.001] as Coordinates},
+      {name:'Hut & water',coord:[-44.97,169.001] as Coordinates}];
+    const planned = matchDayWaypoints(track.course, {geometry}, waypoints);
+    const matches = matchStops(track.course, [], 0, planned);
+    expect(matches.map(m => m.stop.name)).toEqual(['Waypoint 1','Hut & water']);
+    expect(matches.every(m => m.planned && m.off > 0)).toBe(true);
+    const { xml } = await writeCnx(track, matches);
+    expect(xml).toContain('<PointCount>2</PointCount>');
+    expect(xml).toContain('<Type>0</Type><Descr>Hut &amp; water</Descr>');
+  });
+
+  it('uses the routed visit on a retraced course and skips an identical extra CSV point', () => {
+    const geometry: Coordinates[] = [[0,0],[0,0.01],[0,0.02],[0,0.01],[0,0]];
+    const course = buildCourse(geometry);
+    const turn = {name:'Turn',coord:geometry[2]}, hut = {name:'Hut',coord:geometry[3]};
+    const waypoints = matchDayWaypoints(course,{geometry,waypointIndices:[2,3]},[turn,hut]);
+    expect(waypoints.map(m => m.along)).toEqual([course.distances[2],course.distances[3]]);
+    expect(matchStops(course,[turn],2,waypoints)).toHaveLength(2);
+    expect(matchDayWaypoints(course,{geometry},[turn,hut])[1].along).toBeCloseTo(course.distances[3],5);
+  });
   it('matches the supplied Python hand-calculated codec fixture in both directions', () => {
     const vertices: Vertex[] = [[-45,169,123.456],[-44.99999,168.99998,123.476],[-44.99997,168.99997,123.426]];
     const wire = '-45.0000000,169.0000000,123456;100,-200,2;100,100,-5;';
