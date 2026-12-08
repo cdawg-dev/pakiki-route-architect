@@ -21,6 +21,7 @@ export interface RouteResult {
   distanceM: number;
   seconds: number;
   geometry: Coordinates[];
+  waypointIndices?: number[];
   elevation: Elevation | null;
 }
 

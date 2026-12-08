@@ -26,7 +26,7 @@ function parseRows(input: string, delimiter: string) {
       row = []; field = '';
     } else field += c;
   }
-  if (quoted) throw new Error('An opening quote is missing its closing quote.');
+  if (quoted) throw new Error('Row ' + (rows.length + 1) + ': an opening quote is missing its closing quote.');
   row.push(field);
   if (row.some(s => s.trim())) rows.push(row);
   return rows;

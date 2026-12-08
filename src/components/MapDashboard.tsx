@@ -44,6 +44,17 @@ export default function MapDashboard({ trip, day, pinTarget, setPin, applyPin }:
   const [scope, setScope] = useState('day'), [layer, setLayer] = useState('topo'), [failed, setFailed] = useState(false);
   const number = trip.days.indexOf(day) + 1;
   const days = scope === 'day' ? [day] : trip.days;
+  const routeLayers = days.map(d => {
+    if (!d.route) return null;
+    const walking = d.route.mode === 'pedestrian', weight = d.id === day.id ? 6 : 4;
+    const options = { opacity: 1, dashArray: walking ? '9 8' : undefined };
+    return <Fragment key={d.id}>
+      <Polyline positions={d.route.geometry} interactive={false} className="route-outline"
+        pathOptions={{ ...options, color: '#fff', weight: weight + 4 }} />
+      <Polyline positions={d.route.geometry} interactive={false} className="route-line"
+        pathOptions={{ ...options, color: walking ? '#985006' : '#b80060', weight }} />
+    </Fragment>;
+  });
   const viewKey = JSON.stringify(days.map(d => [d.id, d.revision, d.route?.computedAt, stopsOf(d).map(s => s.coord)]));
   return <section className="panel map-panel">
     <div className="panel-head"><h2>Route map</h2><select aria-label="Map extent" value={scope} onChange={e => setScope(e.target.value)}>
@@ -55,9 +66,8 @@ export default function MapDashboard({ trip, day, pinTarget, setPin, applyPin }:
           attribution={layer === 'topo' ? topoCredit : osmCredit} maxNativeZoom={layer === 'topo' ? 17 : 19}
           eventHandlers={{ tileerror: () => setFailed(true) }} />
         <SelectedAttribution /><Viewport days={days} scopeKey={viewKey} onPin={pinTarget !== null ? applyPin : undefined} />
+        {routeLayers}
         {days.map(d => <Fragment key={d.id}>
-          {d.route && <Polyline positions={d.route.geometry} pathOptions={{ color: d.route.mode === 'pedestrian' ? '#a95a0c' : '#146b52',
-            dashArray: d.route.mode === 'pedestrian' ? '7 5' : undefined, weight: d.id === day.id ? 5 : 3 }} />}
           {stopsOf(d).map((s, i) => s.coord && <CircleMarker key={i} center={s.coord} radius={i === 0 ? 7 : 5}
             pathOptions={{ color: '#144333', weight: 2, fillColor: i === 0 ? '#fff' : '#eebe69', fillOpacity: 1 }}>
             <Tooltip>{s.name}</Tooltip>

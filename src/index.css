@@ -119,6 +119,9 @@ h3 { font-size: 1.05rem; font-weight: 700; }
 .dialog .panel-head { margin-bottom: 1rem; }
 .stack { display: grid; gap: .85rem; }
 .stack p { line-height: 1.5; }
+.binavi-help summary { cursor: pointer; font-weight: 700; }
+.binavi-help > div { margin-top: .65rem; }
+.binavi-help a { text-decoration: underline; }
 .check { display: inline-flex; gap: .45rem; align-items: center; font-weight: 500; }
 .check input { width: 1.05rem; height: 1.05rem; accent-color: var(--pine); }
 fieldset { border: 1px solid var(--line); border-radius: .5rem; padding: .65rem; }
