@@ -82,6 +82,9 @@ interface Reply {
   trip?: { summary: { length: number; time: number }; legs: { shape: string }[] };
 }
 class NoRoute extends Error {}
+class RouteDistanceLimit extends Error {
+  constructor(readonly metres?: number) { super('Route request exceeds the provider distance limit.'); }
+}
 
 let nextRequest = 0;
 async function post(url: string, payload: object): Promise<Reply> {
@@ -101,6 +104,10 @@ async function post(url: string, payload: object): Promise<Reply> {
     if (r.status === 429 || r.status >= 500) throw new Error('Route service is busy. Try again shortly.');
     const data = await r.json() as Reply;
     if (!r.ok || data.error || data.error_code) {
+      if (data.error_code === 154 || /path distance exceeds the max(?:imum)? distance limit/i.test(data.error ?? '')) {
+        const limit = data.error?.match(/(\d[\d,]*)\s*(?:meters|metres)\b/i)?.[1];
+        throw new RouteDistanceLimit(limit ? Number(limit.replace(/,/g, '')) : undefined);
+      }
       if ([170, 171, 441, 442].includes(data.error_code ?? -1) ||
           /no route|no path could be found|no suitable edges/i.test(data.error ?? ''))
         throw new NoRoute('No mapped path between these stops.');
@@ -120,20 +127,10 @@ export async function loadElevation(geometry: Coordinates[], distanceM: number) 
   return makeElevation(data.height, shape.length, distanceM);
 }
 
-export async function routeLeg(day: Day): Promise<RouteResult> {
-  const key = routeKey(day);
-  if (!key) throw new Error('Confirm all stops first.');
-  const locations = stopsOf(day).map(({ coord }) => ({ lat: coord![0], lon: coord![1], type: 'break' }));
-  const request = (costing: Mode) => post(base + '/route', { locations, costing, units: 'kilometers',
-    shape_format: 'polyline6', directions_type: 'none',
-    ...(costing === 'bicycle' ? { costing_options: { bicycle: { bicycle_type: 'Cross' } } } : {}) });
-  let mode: Mode = 'bicycle', response: Reply;
-  try { response = await request(mode); }
-  catch (e) {
-    if (!(e instanceof NoRoute)) throw e;
-    mode = 'pedestrian';
-    response = await request(mode);
-  }
+type RoutedSection = Pick<RouteResult, 'geometry' | 'distanceM' | 'seconds'>;
+const samePoint = (a: Coordinates, b: Coordinates) => a[0] === b[0] && a[1] === b[1];
+
+function readSection(response: Reply): RoutedSection {
   const trip = response.trip;
   if (!trip?.legs?.length || !Number.isFinite(trip.summary?.length) || trip.summary.length < 0 ||
       !Number.isFinite(trip.summary.time) || trip.summary.time < 0) throw new Error('Invalid route response.');
@@ -142,14 +139,59 @@ export async function routeLeg(day: Day): Promise<RouteResult> {
     if (typeof leg.shape !== 'string' || !leg.shape.length) throw new Error('Route service omitted a track section.');
     for (const p of decodePolyline(leg.shape)) {
       const prev = geometry[geometry.length - 1];
-      if (!prev || p[0] !== prev[0] || p[1] !== prev[1]) geometry.push(p);
+      if (!prev || !samePoint(p, prev)) geometry.push(p);
     }
   }
   if (geometry.length < 2) throw new Error('Choose two distinct stops on the route network.');
-  const distanceM = trip.summary.length * 1000;
+  return { geometry, distanceM: trip.summary.length * 1000, seconds: trip.summary.time };
+}
+
+export async function routeLeg(day: Day): Promise<RouteResult> {
+  const key = routeKey(day);
+  if (!key) throw new Error('Confirm all stops first.');
+  const stops = stopsOf(day);
+  const locations = stops.map(({ coord }) => ({ lat: coord![0], lon: coord![1], type: 'break' }));
+  const stopLabel = (i: number) => i === 0 ? 'Start' : i === locations.length - 1 ? 'End' : 'Waypoint ' + i;
+  let requests = 0;
+
+  async function routeSection(costing: Mode, from: number, to: number): Promise<RoutedSection> {
+    if (++requests > 12) throw new Error('This day needs too many routing requests. Try simplifying the waypoints or splitting it into days.');
+    try {
+      return readSection(await post(base + '/route', {
+        locations: locations.slice(from, to + 1), costing, units: 'kilometers',
+        shape_format: 'polyline6', directions_type: 'none',
+        ...(costing === 'bicycle' ? { costing_options: { bicycle: { bicycle_type: 'Cross' } } } : {}),
+      }));
+    } catch (error) {
+      if (!(error instanceof RouteDistanceLimit)) throw error;
+      if (to - from < 2) {
+        const limit = error.metres ? 'the provider’s ' + error.metres / 1000 + ' km limit' : 'the provider’s distance limit';
+        throw new Error(stopLabel(from) + ' to ' + stopLabel(to) + ' exceeds ' + limit +
+          ' for one ' + (costing === 'bicycle' ? 'bike' : 'walking') +
+          ' request. Add a waypoint between them on your intended road or trail, or split the day.');
+      }
+      // Split only at confirmed stops, never at guessed coordinates.
+      const middle = Math.floor((from + to) / 2);
+      const left = await routeSection(costing, from, middle);
+      const right = await routeSection(costing, middle, to);
+      if (!samePoint(left.geometry[left.geometry.length - 1], right.geometry[0]))
+        throw new Error('Route sections do not meet at ' + stopLabel(middle) +
+          '. Move that waypoint onto the road or trail both sections should use.');
+      return { geometry: [...left.geometry, ...right.geometry.slice(1)],
+        distanceM: left.distanceM + right.distanceM, seconds: left.seconds + right.seconds };
+    }
+  }
+
+  let mode: Mode = 'bicycle', route: RoutedSection;
+  try { route = await routeSection(mode, 0, locations.length - 1); }
+  catch (error) {
+    if (!(error instanceof NoRoute)) throw error;
+    mode = 'pedestrian';
+    route = await routeSection(mode, 0, locations.length - 1);
+  }
   let elevation: Elevation | null = null;
   try {
-    elevation = await loadElevation(geometry, distanceM);
+    elevation = await loadElevation(route.geometry, route.distanceM);
   } catch { /* The track and provider time are still usable without a profile. */ }
-  return { key, provider: base, mode, distanceM, seconds: trip.summary.time, geometry, elevation, computedAt: Date.now() };
+  return { ...route, key, provider: base, mode, elevation, computedAt: Date.now() };
 }

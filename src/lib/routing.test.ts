@@ -3,6 +3,7 @@ import { decodePolyline, makeElevation, routeKey, routeLeg, sampleTrack } from '
 import { exampleTrip, parsePointInput, parseWaypoints } from './geocoding';
 import { duration } from './trips';
 import { encode } from '../../tests/fixture';
+import type { Coordinates } from '../types/itinerary';
 
 const day = exampleTrip().days[0];
 const middle = parsePointInput('-45.2, 169.35');
@@ -10,6 +11,12 @@ const payload = { trip: { summary: { length: 12.45, time: 3599 }, legs: [
   { shape: encode([day.origin.coord!, middle.coord!]) }, { shape: encode([middle.coord!, day.destination.coord!]) },
 ] } };
 const response = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status });
+const limit = { error_code: 154, error: 'Path distance exceeds the max distance limit: 150000 meters' };
+const longDay = { ...day, origin: parsePointInput('0,0'), waypoints: [parsePointInput('0,1')],
+  destination: parsePointInput('0,2') };
+function section(points: Coordinates[], length: number, time: number) {
+  return response({ trip: { summary: { length, time }, legs: [{ shape: encode(points) }] } });
+}
 afterEach(() => vi.unstubAllGlobals());
 describe('stop resolution and Valhalla', () => {
   it('distinguishes unresolved stops from valid zero coordinates and keeps comma pairs intact', () => {
@@ -52,6 +59,49 @@ describe('stop resolution and Valhalla', () => {
   it('reports both modes failing without manufacturing a line', async () => {
     vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => response({ error_code: 442 }, 400)));
     await expect(routeLeg(day)).rejects.toThrow('No mapped path');
+  });
+  it('routes a long day in order using existing waypoints, combining totals and sampling elevation once', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(response(limit, 400))
+      .mockResolvedValueOnce(section([[0,0],[0,0.5],[0,1]], 115, 13000))
+      .mockResolvedValueOnce(section([[0,1],[0,1.5],[0,2]], 118, 14000))
+      .mockImplementationOnce(async (_url, opts) => response({
+        height: JSON.parse(opts.body).shape.map(() => 100),
+      }));
+    vi.stubGlobal('fetch', fetcher);
+    const route = await routeLeg(longDay);
+    expect(route).toMatchObject({ mode:'bicycle', distanceM:233000, seconds:27000,
+      geometry:[[0,0],[0,0.5],[0,1],[0,1.5],[0,2]] });
+    expect(route.elevation?.samples.slice(-1)[0]).toEqual([233000,100]);
+    const [full, left, right, elevation] = fetcher.mock.calls.map(([,opts]) => JSON.parse(opts.body));
+    expect([full,left,right].map(r => r.locations.map((p: { lon: number }) => p.lon)))
+      .toEqual([[0,1,2],[0,1],[1,2]]);
+    expect([full,left,right].map(r => r.costing)).toEqual(['bicycle','bicycle','bicycle']);
+    expect(elevation.shape).toHaveLength(240);
+  });
+  it('asks for an intermediate waypoint when an individual pair exceeds the limit, without walking or guessing a midpoint', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(response({ error: limit.error },400));
+    vi.stubGlobal('fetch', fetcher);
+    await expect(routeLeg({ ...longDay, waypoints:[] })).rejects.toThrow(/Start to End.*150 km.*Add a waypoint/);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+  it('rejects a long day if the independently routed sections snap to different points', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(response(limit,400))
+      .mockResolvedValueOnce(section([[0,0],[0,1]],115,13000))
+      .mockResolvedValueOnce(section([[0.001,1],[0,2]],118,14000));
+    vi.stubGlobal('fetch', fetcher);
+    await expect(routeLeg(longDay)).rejects.toThrow(/Route sections do not meet at Waypoint 1/);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+  it('stops creating long-route requests after reaching the per-day budget', async () => {
+    const fetcher = vi.fn().mockImplementation(async (_url, opts) => {
+      const locations: { lat: number; lon: number }[] = JSON.parse(opts.body).locations;
+      return locations.length > 2 ? response(limit,400) : section(locations.map(p => [p.lat,p.lon]),115,13000);
+    });
+    vi.stubGlobal('fetch', fetcher);
+    const waypoints = Array.from({length:10}, (_,i) => parsePointInput('0,' + (i+1)));
+    await expect(routeLeg({ ...longDay, waypoints, destination: parsePointInput('0,11') }))
+      .rejects.toThrow('too many routing requests');
+    expect(fetcher).toHaveBeenCalledTimes(12);
   });
   it('rejects truncated geometry and missing elevations, smooths one-sample spikes', () => {
     expect(() => decodePolyline('_')).toThrow();

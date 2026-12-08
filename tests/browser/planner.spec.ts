@@ -143,6 +143,35 @@ test('copied street address retries cleanly and a full Google Maps waypoint link
   expect(searches).toHaveLength(2);
 });
 
+test('a long day routes and exports as one track after adding a real intermediate stop', async ({ page, context }) => {
+  await providers(context);
+  const requests: Coordinates[][] = [];
+  await context.route('**/route', r => {
+    const coords: Coordinates[] = r.request().postDataJSON().locations
+      .map(({ lat, lon }: {lat: number; lon: number}) => [lat, lon]);
+    requests.push(coords);
+    if (coords[coords.length - 1][1] - coords[0][1] > 1.3)
+      return r.fulfill({ status:400, json:{ error_code:154, error:'Path distance exceeds the max distance limit: 150000 meters' } });
+    return r.fulfill({ json:{ trip:{ summary:{ length:112, time:18000 }, legs:[{shape:encode(coords)}] } } });
+  });
+  await page.goto('/');
+  for (const [label,value] of [['Start day 1','0,0'],['End day 1','0,2']]) {
+    await page.getByLabel(label, {exact:true}).fill(value);
+    await page.getByLabel(label, {exact:true}).press('Enter');
+  }
+  await expect(page.getByRole('alert')).toContainText('150 km limit');
+  await expect(page.getByRole('alert')).toContainText('Add a waypoint');
+  await page.getByLabel('Waypoints day 1', {exact:true}).fill('0,1');
+  await page.getByLabel('Waypoints day 1', {exact:true}).press('Enter');
+  await expect(page.locator('.hero')).toContainText('1 day · 1 routed');
+  expect(requests).toEqual([[[0,0],[0,2]],[[0,0],[0,1],[0,2]],[[0,0],[0,1]],[[0,1],[0,2]]]);
+  const dl = page.waitForEvent('download');
+  await page.getByRole('button', {name:'Day GPX',exact:true}).click();
+  const text = await readFile((await (await dl).path())!, 'utf8');
+  expect(text.match(/<trkseg>/g)).toHaveLength(1);
+  expect(text.match(/<trkpt /g)).toHaveLength(3);
+});
+
 test('saved day downloads a native CNX with export-only stops and no provider requests', async ({ page, context }) => {
   await providers(context);
   await page.goto('/');

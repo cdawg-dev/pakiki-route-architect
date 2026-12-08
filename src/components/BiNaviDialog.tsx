@@ -73,5 +73,6 @@ export function BiNaviDialog({ day, route, number, filename, close }: {
     </section>}
     <button className="primary" disabled={!track.value || !preview.value || !!fileError || reading || writing}
       onClick={() => void save()}>{writing ? 'Preparing CNX...' : 'Download CNX'}</button>
+    <small>Copy the CNX to iGPSPORT/Courses on the device via USB. To sync the track through the iGPSPORT app instead, close this dialog and use Day GPX. Day GPX does not include these course points.</small>
   </div></Dialog>;
 }
