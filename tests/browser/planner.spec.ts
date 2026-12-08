@@ -149,7 +149,12 @@ test('copied street address retries cleanly and a full Google Maps waypoint link
   await expect(dialog).toContainText('Sample tap (itinerary)');
   await expect(dialog).toContainText('Waypoint 2 (itinerary)');
   const tcxDownload = page.waitForEvent('download');
-  await dialog.getByRole('button', {name:'Download TCX sync test'}).click();
+  const instructions = dialog.getByText('Transfer instructions: TCX, CNX or GPX?');
+  await instructions.focus();
+  await instructions.press('Enter');
+  await expect(dialog.getByRole('link', {name:'Why GPX waypoints may not transfer'})).toBeVisible();
+  await expect(dialog.getByText('Navigation → Routes', {exact:true})).toBeVisible();
+  await dialog.getByRole('button', {name:'Download TCX for app sync'}).click();
   const tcx = await tcxDownload;
   expect(tcx.suggestedFilename()).toMatch(/-sync-test\.tcx$/);
   const tcxXml = await readFile((await tcx.path())!, 'utf8');

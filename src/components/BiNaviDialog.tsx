@@ -51,6 +51,18 @@ export function BiNaviDialog({ day, route, number, filename, close }: {
   }
   return <Dialog title={'Export to BiNavi: Day ' + number} close={close}><div className="stack">
     <p>Your itinerary waypoints are included automatically. Add a CSV only if you want extra stops. Exporting does not change the route.</p>
+    <details className="note binavi-help">
+      <summary>Transfer instructions: TCX, CNX or GPX?</summary>
+      <div className="stack">
+        <p><strong>TCX for wireless app sync.</strong> Download the TCX, open it through <strong>Routes → + → Import Route</strong> in iGPSPORT,
+          then send it to your paired BiNavi. Check both labels during navigation before relying on the alerts. TCX labels are limited to 10 characters.</p>
+        <p><strong>CNX for direct USB transfer.</strong> If app sync drops your points, connect the BiNavi with a USB data cable,
+          copy the CNX into <code>iGPSPORT/Courses/</code> with its original filename, and safely eject the device. Open the course under <strong>Navigation → Routes</strong>.</p>
+        <p><strong>GPX for the track only.</strong> iGPSPORT can import GPX routes, but Pakiki's Day GPX does not include alert points.
+          Independent BiNavi Air testing also found that the app dropped embedded GPX waypoints.
+          {' '}<a href="https://github.com/tommasopasini/igpsport-binavi-poi#why-not-gpx-or-fit" target="_blank" rel="noreferrer">Why GPX waypoints may not transfer</a>.</p>
+      </div>
+    </details>
     <label>Preset CSV for extra stops (optional)<input type="file" accept=".csv,text/csv" onChange={e => void load(e.target.files?.[0])} /></label>
     <small>Required: name, lat, lon. Optional: category, notes, radius_km. Quote fields containing commas.</small>
     <label>Extra stop search radius (km)<input type="number" min="0" step="any" value={radius} onChange={e => setRadius(e.target.value)} /></label>
@@ -72,16 +84,15 @@ export function BiNaviDialog({ day, route, number, filename, close }: {
       <ol>{preview.value.map((m,i) => <li key={i}><strong>{m.stop.name}</strong>{m.planned && ' (itinerary)'} · {(m.along/1000).toFixed(2)} km from start · {Math.round(m.off)} m off-track
         {m.stop.notes && <p>{m.stop.notes}</p>}{m.warnings.map(w => <p key={w} className="warning">{w}</p>)}</li>)}</ol>
     </section>}
-    <button className="primary" disabled={!track.value || !preview.value || !!fileError || reading || writing}
-      onClick={() => void save()}>{writing ? 'Preparing CNX...' : 'Download CNX'}</button>
-    <small>To keep these points, copy the CNX to iGPSPORT/Courses on the device via USB. Day GPX does not contain these course points, and iGPSPORT app sync is not verified to preserve them.</small>
-    <button disabled={!track.value || !preview.value?.length || !!fileError || reading || writing} onClick={() => {
+    <button className="primary" disabled={!track.value || !preview.value?.length || !!fileError || reading || writing} onClick={() => {
       if (!track.value || !preview.value?.length) return;
       try {
         download(writeTcx(track.value, preview.value, route.seconds),
           filename.replace(/\.cnx$/, '-sync-test.tcx'), 'application/xml;charset=utf-8');
       } catch (e) { setWriteError(e instanceof Error ? e.message : 'Could not generate the TCX test file.'); }
-    }}>Download TCX sync test</button>
-    <small>Experimental: this writes the listed stops as TCX course points. Check after app sync that they appear on the BiNavi before relying on this file. The TCX format limits point names to 10 characters.</small>
+    }}>Download TCX for app sync</button>
+    <button disabled={!track.value || !preview.value || !!fileError || reading || writing}
+      onClick={() => void save()}>{writing ? 'Preparing CNX...' : 'Download CNX for USB'}</button>
+    <small>App import has worked with TCX points; check that they also appear on your BiNavi after syncing. Use CNX if they don't.</small>
   </div></Dialog>;
 }
