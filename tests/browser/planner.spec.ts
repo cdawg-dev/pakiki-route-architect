@@ -25,6 +25,32 @@ async function providers(context: BrowserContext) {
   return calls;
 }
 
+test('route weather opens the active trip with ordered, confirmed endpoints', async ({ page, context }) => {
+  await providers(context);
+  await context.route('https://shop.pakiki.net/travel-tools/route-weather/', route =>
+    route.fulfill({ contentType: 'text/html', body: '<title>Weather dashboard</title>' }));
+  await page.goto('/');
+  const weather = page.getByRole('button', { name: 'Check route weather' });
+  await weather.click();
+  await expect(page.getByRole('alert')).toHaveText('Confirm the start for day 1 before checking route weather.');
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Load example trip' }).click();
+  const opened = context.waitForEvent('page');
+  await weather.click();
+  const dashboard = await opened;
+  await dashboard.waitForURL(/\/route-weather\/#journey=/);
+  const url = new URL(dashboard.url());
+  expect(url.origin).toBe('https://shop.pakiki.net');
+  expect(url.search).toBe('');
+  const payload = JSON.parse(decodeURIComponent(url.hash.slice('#journey='.length)));
+  expect(payload).toEqual({ version: 1, days: [
+    { from: { name: 'Clyde', lat: expect.any(Number), lon: expect.any(Number) },
+      to: { name: 'Alexandra', lat: expect.any(Number), lon: expect.any(Number) } },
+    { from: { name: 'Alexandra', lat: expect.any(Number), lon: expect.any(Number) },
+      to: { name: 'Chatto Creek', lat: expect.any(Number), lon: expect.any(Number) } },
+  ] });
+});
+
 test('three-day Sheets import, fallback, offline reload, daily GPX segments, CSV, print and share', async ({ page, context }) => {
   const calls = await providers(context);
   const errors: string[] = [];
