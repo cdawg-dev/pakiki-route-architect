@@ -6,14 +6,35 @@ import { Dossier } from './components/Dossier';
 import { ImportDialog, ShareDialog, TripPreview } from './components/TransferDialogs';
 import type { PinTarget } from './components/MapDashboard';
 import { exampleTrip } from './lib/geocoding';
-import { copyTrip, distance, duration, newTrip, totals } from './lib/trips';
+import { copyTrip, distance, duration, isCoord, newTrip, totals } from './lib/trips';
 import { download, fileStem, itineraryToCsv, itineraryToGpx } from './lib/exporters';
 import { readSnapshot } from './lib/snapshots';
 import { activeTrip, useItineraryStore } from './store/useItineraryStore';
-import type { Coordinates, Trip } from './types/itinerary';
+import type { Coordinates, Stop, Trip } from './types/itinerary';
 
 const MapDashboard = lazy(() => import('./components/MapDashboard'));
-type Modal = 'library' | 'import' | 'share' | 'gpx' | null;
+const WEATHER_URL = 'https://shop.pakiki.net/travel-tools/route-weather/';
+type Modal = 'library' | 'import' | 'share' | 'gpx' | 'weather' | null;
+
+function weatherLink(trip: Trip): URL {
+  if (!trip.days.length || trip.days.length > 16) {
+    throw new Error('Choose a trip with 1 to 16 days to check route weather.');
+  }
+  const point = (stop: Stop, day: number, endpoint: 'start' | 'finish') => {
+    if (!isCoord(stop.coord)) throw new Error(`Confirm the ${endpoint} for day ${day} before checking route weather.`);
+    const [lat, lon] = stop.coord;
+    const name = stop.name.replace(/\s+/g, ' ').trim().slice(0, 100).replace(/[\uD800-\uDBFF]$/, '');
+    return { name: name || `Day ${day} ${endpoint}`, lat, lon };
+  };
+  const days = trip.days.map((day, index) => ({
+    from: point(day.origin, index + 1, 'start'),
+    to: point(day.destination, index + 1, 'finish'),
+  }));
+  const url = new URL(WEATHER_URL);
+  url.hash = 'journey=' + encodeURIComponent(JSON.stringify({ version: 1, days }));
+  if (url.hash.length > 16000) throw new Error('Shorten the stop names before checking route weather.');
+  return url;
+}
 
 function readIncoming(): Trip | string | null {
   if (!window.location.hash.startsWith('#trip=')) return null;
@@ -27,6 +48,7 @@ function Workspace({ trip }: { trip: Trip }) {
   const s = useItineraryStore();
   const [tab, setTab] = useState<'plan' | 'dossier'>('plan'), [modal, setModal] = useState<Modal>(null);
   const [paste, setPaste] = useState(''), [phoneMap, setPhoneMap] = useState(false);
+  const [weatherError, setWeatherError] = useState('');
   const [pin, setPin] = useState<{ id: string; target: PinTarget } | null>(null);
   const [wide, setWide] = useState(() => window.matchMedia('(min-width: 1040px)').matches);
   const [printing, setPrinting] = useState(false);
@@ -61,6 +83,14 @@ function Workspace({ trip }: { trip: Trip }) {
     setPin(null);
   }
   function importText(value: string) { setPaste(value); setModal('import'); }
+  function checkRouteWeather() {
+    try {
+      window.open(weatherLink(trip), '_blank', 'noopener,noreferrer');
+    } catch (error) {
+      setWeatherError(error instanceof Error ? error.message : 'Could not open route weather.');
+      setModal('weather');
+    }
+  }
   function downloadTrack() {
     download(itineraryToGpx(trip.days.filter(d => d.route), trip.title), fileStem(trip.title) + '.gpx', 'application/gpx+xml');
     setModal(null);
@@ -81,6 +111,7 @@ function Workspace({ trip }: { trip: Trip }) {
         </div>
         <div className="actions"><button onClick={() => importText('')}>Import</button>
           <button onClick={() => setModal('share')}>Share trip</button>
+          <button type="button" onClick={checkRouteWeather}>Check route weather</button>
           <button className="hero-print" onClick={() => setTab('dossier')}>Trip dossier</button></div>
       </section>
       {s.storageStatus && <p className="warning" role="alert">{s.storageStatus}</p>}
@@ -119,6 +150,9 @@ function Workspace({ trip }: { trip: Trip }) {
     </main>
     {modal === 'import' && <ImportDialog initial={paste} close={() => setModal(null)} />}
     {modal === 'share' && <ShareDialog trip={trip} close={() => setModal(null)} />}
+    {modal === 'weather' && <Dialog title="Check route weather" close={() => setModal(null)}>
+      <p role="alert">{weatherError}</p>
+    </Dialog>}
     {modal === 'library' && <Dialog title="Trip library" close={() => setModal(null)}><div className="stack">
       <p>Trips saved in this browser</p>
       <ul className="library-list">{[...s.library.trips].sort((a,b) => b.updatedAt - a.updatedAt).map(t =>
